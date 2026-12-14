@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azubi Chat</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="chat-page">
+  <div class="chat-layout">
+    <header class="chat-header">
+      <h1>Azubi Chat</h1>
+      <div class="header-right">
+        <span id="connection-status" class="conn">Verbinde …</span>
+        <span>Angemeldet als <strong id="current-user"></strong></span>
+        <button id="logout" type="button">Abmelden</button>
+      </div>
+    </header>
+
+    <div class="chat-body">
+      <section id="messages" class="messages">
+        <button id="load-older" type="button" hidden>Ältere Nachrichten laden</button>
+      </section>
+      <aside class="sidebar">
+        <h2>Online</h2>
+        <ul id="online-list"></ul>
+      </aside>
+    </div>
+
+    <form id="send-form" class="send-form">
+      <input id="message-input" type="text" placeholder="Nachricht schreiben …" autocomplete="off" required>
+      <button type="submit">Senden</button>
+    </form>
+    <p id="send-error" class="error" role="alert"></p>
+  </div>
+  <script src="js/chat.js"></script>
+</body>
+</html>

@@ -1,0 +1,488 @@
+openapi: 3.2.0
+info:
+  title: Abschlussprojekt
+  description: |-
+    Eine Beschreibung der API, welche für das Abschlussprojekt implementiert werden soll.
+
+    Hinweise:
+      - Authentifizierung, sofern spezifiziert, ist nur notwendig, wenn das optionale Ziel umgesetzt werden soll
+      - Berechtigungen haben die Stufen Nichts -> Lesen -> Schreiben -> Moderation. Jede Stufe hat alle Berechtigungen der davor liegenden (z.B. Schreiben hat auch Lesen). Nichts ist die Abwesenheit einer Berechtigung, weshalb es in dieser Kette nicht als davor liegende Berechtigung zählt.
+  version: 1.0.3
+
+servers:
+  - url: https://chat-chat.azubi.server.lan
+    description: Referenz-Server
+
+tags:
+  - name: required
+    summary: Die minimal notwendigen Endpunkte
+  - name: optional
+    summary: Endpunkte oder Funktionen die für das Projekt optional sind
+
+paths:
+  /messages:
+    get:
+      tags:
+        - required
+      summary: Gibt die bisherigen Nachrichten zurück
+      description: |-
+        Gibt eine Paginated Ansicht über die bisherigen Nachrichten zurück
+
+        Optional: Wenn Berechtigungen implementiert sind, ist eine Anmeldung via Bearer Token erforderlich
+      operationId: getMessagesPaged
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: pageId
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+            format: int32
+      responses:
+        "200":
+          description: Nachrichten wurden für die Seitennummer gefunden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedMessages"
+        "204":
+          description: Es gibt noch nicht genug Nachrichten, um diese Seite zu erreichen
+        "400":
+          description: Parameter waren falsch formatiert
+        "403":
+          description: Der angemeldete Nutzer hat keine Lese-Berechtigung
+        "5XX":
+          description: Interner Fehler
+
+    post:
+      tags:
+        - required
+      summary: Sende eine neue Nachricht
+      description: |-
+        Sende eine neue Nachricht an alle Teilnehmer.
+
+        Optional: Authentifizierung via Bearer Token. Notwendig, wenn Berechtigungen implementiert sind
+      operationId: newMessage
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Message"
+      responses:
+        "200":
+          description: Nachricht erfolgreich erstellt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: Ungültige Eingabe
+        "403":
+          description: Der angemeldete Nutzer hat keine Schreibberechtigung.
+            Setzt Implementation von Anmeldung und Berechtigungen voraus
+        "404":
+          description: "Optional: Nutzer ist unbekannt"
+        "5XX":
+          description: Interner Fehler
+
+  /messages/{messageId}:
+    get:
+      tags:
+        - optional
+      summary: Frage eine spezifische Nachricht ab
+      description: |-
+        Frage eine spezifische Nachricht per ID ab.
+
+        Optional:
+          Wenn Berechtigungen implementiert sind, ist eine Anmeldung via Bearer Token erforderlich
+      operationId: getSpecificMessage
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: messageId
+          in: path
+          description: ID der Nachricht
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        "200":
+          description: Inhalt der angefragten Nachricht
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          description: Nicht angemeldet.
+            Setzt Implementation von Anmeldung voraus
+        "403":
+          description: Der angemeldete Nutzer hat keine Lese-Berechtigung.
+            Setzt Implementation von Anmeldung und Berechtigungen voraus
+        "404":
+          description: Die Nachricht mit der ID gibt es nicht
+
+    put:
+      tags:
+        - optional
+      summary: Aktualisiere eine Nachricht
+      description: |-
+        Aktualisiere den Inhalt der Nachricht mit der ID messageId.
+
+        Optional:
+          Authentifizierung via Bearer Token
+      operationId: updateSpecificMessage
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: messageId
+          in: path
+          description: ID der Nachricht
+          required: true
+          schema:
+            type: integer
+            format: int32
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageUpdate"
+      responses:
+        "200":
+          description: Nachricht aktualisiert
+        "401":
+          description: Nicht angemeldet.
+            Setzt Implementation von Anmeldung voraus
+        "403":
+          description: Der angemeldete Nutzer hat keine Lese-Berechtigung
+            Setzt Implementation von Anmeldung und Berechtigungen voraus
+
+  /messages/stream:
+    get:
+      tags:
+        - required
+      summary: Der Nachrichtenstream, in dem alle neuen Nachrichten gesendet werden.
+      description: |-
+        Ein SSE Stream an Ereignissen auf dem Server.
+        Das Heartbeat Event muss alle 30 Sekunden gesendet werden.
+        Optional:
+          Wenn Berechtigungen implementiert sind, ist eine Anmeldung mittels Bearer Token erforderlich
+      operationId: eventStream
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Live-Stream aller eingehender Nachrichten
+          content:
+            text/event-stream:
+              itemSchema:
+                $ref: "#/components/schemas/MessageStream"
+        "401":
+          description: Nicht angemeldet
+            Setzt Implementation von Anmeldung voraus
+        "403":
+          description: Der angemeldete Nutzer hat keine Lese-Berechtigung
+            Setzt Implementation von Anmeldung und Berechtigungen voraus
+
+  /register:
+    post:
+      tags:
+        - optional/authentication
+      summary: Endpunkt, um einen neuen Account zu registrieren
+      description: Registriert einen neuen Nutzer.
+        voraussetzung zur Implementierung von Anmeldung
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticationData"
+      responses:
+        "201":
+          description: Registrierung erfolgreich
+        "400":
+          description: Ungültige Eingabe
+        "401":
+          description: Nicht angemeldet
+        "403":
+          description: Registrierung abgelehnt, Account existiert bereits
+
+  /login:
+    post:
+      tags:
+        - optional/authentication
+      summary: Endpunkt, um einen Account anzumelden und ein Bearer Token zu erhalten
+      description: Meldet einen Nutzer mit Nutzernamen und Passwort an.
+        voraussetzung zur Implementierung von Anmeldung
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticationData"
+      responses:
+        "200":
+          description: Anmeldung erfolgreich
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: string
+        "400":
+          description: Ungültige Eingabe
+        "401":
+          description: Anmeldung fehlgeschlagen. Keine Informationen darüber, ob es den Account nicht gibt oder ob das Passwort falsch ist
+
+  /set-permission:
+    post:
+      tags:
+        - optional/permissions
+      summary: Setze die Berechtigungen eines Nutzers
+      description: |-
+        Setze die Berechtigung von einem Nutzer.
+        Setzt Authentifizierung via Bearer Token voraus. Der angemeldete Nutzer muss die Berechtigung moderate haben.
+        Notwendig zur Implementation von Berechtigungen
+      operationId: setUserPermission
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionsUpdate"
+      responses:
+        "200":
+          description: Berechtigung erfolgreich aktualisiert
+        "401":
+          description: Nicht angemeldet
+        "403":
+          description: Keine Berechtigung, diese Änderung durchzuführen
+        "404":
+          description: Zielnutzer nicht gefunden
+
+  /get-permission:
+    get:
+      tags:
+        - optional/permissions
+      summary: Frage die Berechtigung eines Nutzers ab
+      description: |-
+        Frage die Berechtigungen eines Nutzers ab.
+        Abfragen für andere Nutzer sind nur erlaubt, wenn der angemeldete Nutzer die moderate Berechtigung hat.
+        Abfragen für einen selber sind immer erlaubt.
+        Setzt Implementation der Anmeldung voraus.
+        Notwendig für die Implementation von Berechtigungen.
+      operationId: getUserPermission
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: username
+          in: query
+          description: Abgefragter Nutzername
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Die aktuelle Berechtigung des Nutzers
+          content:
+            application/json:
+              schema:
+                type: object
+                level:
+                  type: string
+                  enum:
+                    - nothing
+                    - read
+                    - write
+                    - moderate
+        "401":
+          description: Nicht angemeldet
+        "403":
+          description: Keine Berechtigung, den angefragten Nutzer abzufragen
+
+components:
+  schemas:
+    IdObject:
+      description: Beschreibt eine ID für irgendein Objekt
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int32
+
+    Message:
+      description: Beschreibt eine Nachricht
+      type: object
+      required:
+        - username
+        - content
+      properties:
+        id:
+          type: integer
+          format: int32
+          examples: [1, 5]
+        username:
+          type: string
+          examples: ["melobecker", "trauer"]
+        content:
+          type: string
+        room:
+          description: "Optional: Der Chatraum, in dem die Nachricht gesendet wurde"
+          type: string
+
+    MessageStream:
+      description: MessageStream beschreibt die Nachrichten, die über den SSE Endpunkt gesendet werden
+      oneOf:
+        - $ref: "#/components/schemas/MessageEvent"
+        - $ref: "#/components/schemas/HeartbeatEvent"
+        - $ref: "#/components/schemas/StatusEvent"
+        - $ref: "#/components/schemas/MessageUpdateEvent"
+      discriminator:
+        propertyName: event
+        mapping:
+          ping: "#/components/schemas/HeartbeatEvent"
+          message: "#/components/schemas/MessageEvent"
+          status-change: "#/components/schemas/StatusEvent"
+          message-update: "#/components/schemas/MessageUpdateEvent"
+
+    HeartbeatEvent:
+      description: HeartbeatEvent dient primär der Erhaltung der Verbindung
+      type: object
+      required: [event, timestamp]
+      properties:
+        event:
+          type: string
+          const: "ping"
+        timestamp:
+          type: string
+          format: date-time
+          description: Zeitpunkt des Heartbeats. Format ist YYYY-MM-DDThh:mm:ss(Z/+-offset) (Siehe RFC 3339)
+
+    StatusEvent:
+      description: StatusStream beschreibt eine Änderung an einem Nutzerstatus.
+        Ein Nutzer geht online, wenn er sich mit dem /messages/stream Endpunkt verbindet und offline wenn die Verbindung beendet wird.
+      type: object
+      required: [event]
+      properties:
+        event:
+          type: string
+          const: "status-change"
+        username:
+          type: string
+        status:
+          type: string
+          enum: ["online", "offline"]
+
+    MessageEvent:
+      description: Eine neue Nachricht wurde veröffentlicht
+      type: object
+      required: [event, message]
+      properties:
+        event:
+          type: string
+          const: "message"
+        message:
+          type: object
+          $ref: "#/components/schemas/Message"
+
+    MessageUpdateEvent:
+      description: Eine Nachricht wurde aktualisiert
+      type: object
+      required: [event, newContent, messageId]
+      properties:
+        event:
+          type: string
+          const: "message-update"
+        newContent:
+          type: string
+        messageId:
+          type: number
+          format: int32
+
+    MessageUpdate:
+      description: Informationen zur Aktualisierung einer Nachricht
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+
+    PageRequest:
+      description: Beschreibt, welche "Seite" der Nachrichten geliefert werden soll
+      type: object
+      required:
+        - pageNr
+      properties:
+        pageNr:
+          type: integer
+          format: int32
+
+    PagedMessages:
+      description: Eine "Seite" der Nachrichten, die bisher geliefert wurden
+      type: object
+      required:
+        - pageNr
+        - messages
+      properties:
+        pageNr:
+          description: Die aktuelle Seitennummer
+          type: integer
+          format: int32
+        previousPage:
+          description: Die vorhergehende Seitennummer, falls existent
+          type: integer
+          format: int32
+        nextPage:
+          description: Die nächste Seitennummer, falls existent
+          type: integer
+          format: int32
+        messages:
+          description: Die Nachrichten auf der aktuellen Seite
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+
+    AuthenticationData:
+      description: Daten zur Anmeldung und Registrierung
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    PermissionsUpdate:
+      description: Update der Berechtigungen eines Nutzers
+      type: object
+      required:
+        - username
+        - newLevel
+      properties:
+        username:
+          type: string
+        newLevel:
+          type: string
+          enum:
+            - nothing
+            - read
+            - write
+            - moderate
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
